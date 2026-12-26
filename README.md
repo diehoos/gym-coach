@@ -25,7 +25,7 @@ The browser tests need Playwright and Chrome (set `PLAYWRIGHT` and `CHROME` to t
 - `src/store.js`: saving, sync, photos
 - `src/app.js`, `src/charts.js`, `src/style.css`: screens
 - `assets/CREDITS.md`: licences
-- `tools/hero.py`: models and renders the home page pictures (needs `pip install bpy pillow`; usage is at the top of the file). Save them as `assets/hero-<upper|lower>-<phone|wide>.webp`
+- `tools/hero.py`: models and renders the home page pictures (needs `pip install bpy pillow`; usage is at the top of the file). Save them as `assets/hero-<phone|wide>.webp`
 - `tools/muscles.py`: where each muscle sits on the 3D figure. After changing it, rebake the figure, then build: `python3 tools/bake.py <mpfb2 data folder from the anny package> assets 2048`
 
 ## Hosted copy (outside Claude)

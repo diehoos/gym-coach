@@ -59,7 +59,7 @@ const Viewer = (() => {
   }
   function drawEx(it, w, h, t) {
     const k = kitFor(it.ex.move), p = at(k.M, t); show(it.ex.move); if (Math.abs((it.view.asp || 0) - w / h) > .02) { frameUp(it.view, k.see, w / h); it.view.dist *= k.M.wide || 1; }
-    paint(it.cv, w, h, it.view, () => { body.colour(Figure.colours(act(it.ex), PAL)); body.pose(k.M.pose(p.s)); k.M.move(k.e, body); k.path.visible = !!it.arrow;
+    paint(it.cv, w, h, it.view, () => { body.colour(Figure.colours(act(it.ex), PAL)); body.pose(k.M.pose(p.s)); k.M.move(k.e, body); k.path.visible = !!it.arrow; if (it.arrow) { const l = document.documentElement.dataset.app === 'light'; k.path.children.forEach((m, i) => m.material.color.set(l ? ['#1f6b45', '#14532f'][i] : ['#9be07a', '#c9f7ae'][i])); }
       if (k.cone) { const c = k.cone.userData.c, d = p.i === 1 ? 1 : -1, moving = p.i % 2 === 1; k.cone.visible = true; const u = Math.min(.999, Math.max(.001, p.s)); k.cone.position.copy(c.getPointAt(u)); const v = c.getTangentAt(u).multiplyScalar(moving ? d : p.i === 0 ? 1 : -1); k.cone.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), v); } });
     return p;
   }
@@ -85,16 +85,13 @@ const Viewer = (() => {
     const up = e => { const r = d && d[4] < 5 && Math.abs(e.clientX - d[0]) < 5; d = null; return r; }; cv.addEventListener('pointercancel', () => d = null); return up;
   }
 
-  /* Full player: play/pause, replay, scrub, speed, angles. */
-  function stage(el, ex, o = {}) {
-    const M = Moves.M[ex.move], v = viewOf(M), st = { t: 0, play: !reduced(), sp: 1, n: 0 }, tot = total(M), ids = `st${Math.random().toString(36).slice(2, 7)}`;
-    el.innerHTML = `<canvas role="img"></canvas><div class="scap" aria-live="off"><b></b><span></span></div><div class="sctl"><button data-s="play"></button><button data-s="replay">Replay</button><label class="scr" for="${ids}"><span class="vh">Position in the rep</span><input id="${ids}" type="range" min="0" max="1000" value="0"></label><button data-s="speed">1×</button></div><div class="sviews" role="group" aria-label="Camera angle">${['Best', 'Front', 'Side', 'Back'].map((n, i) => `<button data-v="${i}" aria-pressed="${!i}">${n}</button>`).join('')}</div>`;
-    const cv = el.querySelector('canvas'), cap = el.querySelector('.scap'), rg = el.querySelector('input'), pb = el.querySelector('[data-s=play]'), PH = ['Start', 'Move', 'End', 'Return']; cv.setAttribute('aria-label', `${ex.name}, animated demonstration`);
-    const it = { cv, ex, view: v, arrow: true, dirty: 3, frame(dt) { if (st.play) { const was = st.t; st.t = (st.t + dt * st.sp) % tot; if (st.t < was && o.loops && ++st.n >= o.loops) { st.n = 0; st.t = 0; st.play = false; ui(); } } else if (it.dirty <= 0) return; it.dirty--; const [w, h] = px(cv), p = drawEx(it, w, h, st.t); if (st.play) rg.value = st.t / tot * 1000; if (cap.dataset.i !== String(p.i)) { cap.dataset.i = p.i; cap.children[0].textContent = PH[p.i]; cap.children[1].textContent = M.cap[p.i].replace(/^(Start|End): /, '').replace(/^./, c => c.toUpperCase()); } } };
-    const ui = () => { pb.textContent = st.play ? 'Pause' : 'Play'; it.dirty = 3; kick(); }; ui();
-    el.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.s === 'play') st.play = !st.play; if (b.dataset.s === 'replay') { st.t = 0; st.play = true; } if (b.dataset.s === 'speed') { st.sp = { 1: .5, .5: .25, .25: 1 }[st.sp]; b.textContent = st.sp + '×'; } if (b.dataset.v) { const i = +b.dataset.v; Object.assign(v, viewOf(M)); if (i) { v.az = [0, 0, 90, 180][i]; v.el = 8; }  el.querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-pressed', x === b)); } ui(); };
-    rg.oninput = () => { st.play = false; st.t = rg.value / 1000 * tot * .9999; ui(); };
-    const up = drag(cv, v, () => { it.dirty = 3; el.querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-pressed', false)); kick(); }); cv.addEventListener('pointerup', up);
+  /* The demonstration: it loops while on screen, with one line that says what is happening. A tap pauses it. No other controls, on purpose. */
+  function stage(el, ex) {
+    const M = Moves.M[ex.move], v = viewOf(M), st = { t: 0, play: !reduced() }, tot = total(M), PH = ['Start', 'Move', 'End', 'Return'];
+    el.innerHTML = `<button class="demo3"><canvas role="img" aria-label="${ex.name}, animated demonstration"></canvas><i class="pz" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg></i></button><p class="scap" aria-live="off"><b></b><span></span></p>`;
+    const b = el.querySelector('button'), cv = el.querySelector('canvas'), cap = el.querySelector('.scap'), pz = el.querySelector('.pz');
+    const it = { cv, ex, view: v, arrow: true, dirty: 3, frame(dt) { if (st.play) st.t = (st.t + dt) % tot; else if (it.dirty <= 0) return; it.dirty--; const [w, h] = px(cv), p = drawEx(it, w, h, st.t); if (cap.dataset.i !== String(p.i)) { cap.dataset.i = p.i; cap.children[0].textContent = PH[p.i]; cap.children[1].textContent = M.cap[p.i].replace(/^(Start|End): /, '').replace(/^./, c => c.toUpperCase()); } } };
+    const ui = () => { pz.hidden = st.play; b.setAttribute('aria-label', st.play ? 'Pause the demonstration' : 'Play the demonstration'); it.dirty = 3; kick(); }; ui(); b.onclick = () => { st.play = !st.play; ui(); };
     init().then(o2 => { if (!o2) return fail(el); cv._it = it; items.add(it); io.observe(cv); kick(); }); const ro = new ResizeObserver(() => { it.dirty = 3; kick(); }); ro.observe(cv); it.off = () => ro.disconnect();
     return { st, set(s) { st.t = s; st.play = false; ui(); }, at: () => at(M, st.t) };
   }
