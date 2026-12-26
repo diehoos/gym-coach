@@ -1,0 +1,26 @@
+// node tools/build.js  ->  dist/web (the private Claude copy), dist/gym-coach-offline.html (one file, works without internet)
+//                          and docs (the copy hosted outside Claude: no personal details, opens without signal)
+const fs = require('fs'), path = require('path'), R = path.join(__dirname, '..'), rd = f => fs.readFileSync(path.join(R, f), 'utf8');
+const src = ['figure', 'poses', 'data', 'engine', 'viewer', 'store', 'charts', 'app'], body = `// 3D body, base64. Made by tools/bake.py\nconst BODY_B64="${fs.readFileSync(path.join(R, 'assets/body.bin')).toString('base64')}";\nconst RELIEF_B64="${fs.readFileSync(path.join(R, 'assets/relief.webp')).toString('base64')}", MUSCLES_B64="${fs.readFileSync(path.join(R, 'assets/muscles.png')).toString('base64')}";
+const loadBody=async()=>{const bin=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),pic=(s,t)=>createImageBitmap(new Blob([bin(s)],{type:t}),{colorSpaceConversion:'none',premultiplyAlpha:'none'});return[bin(BODY_B64).buffer,...await Promise.all([pic(RELIEF_B64,'image/webp'),pic(MUSCLES_B64,'image/png')])];};\n`;
+const three = rd('assets/three.min.js').replace(/^console\.warn\('Scripts[^']*'\),/, 'void 0,'), html = rd('src/index.src.html'), W = path.join(R, 'dist/web'); fs.mkdirSync(W, { recursive: true });
+const files = { 'three.min.js': three, 'body.js': body, 'style.css': rd('src/style.css'), ...Object.fromEntries(src.map(s => [s + '.js', rd(`src/${s}.js`)])) }; for (const f in files) fs.writeFileSync(path.join(W, f), files[f]);
+const pics = fs.readdirSync(path.join(R, 'assets')).filter(f => /^hero-.*webp$/.test(f)); for (const f of pics) fs.copyFileSync(path.join(R, 'assets', f), path.join(W, f));
+const inl = s => pics.reduce((a, f) => a.replaceAll(f, () => 'data:image/webp;base64,' + fs.readFileSync(path.join(R, 'assets', f)).toString('base64')), s);
+// Personal starting details go only into the private copies, and only if private/me.js exists.
+const pub = { ...files }, me = path.join(R, 'private/me.js'); if (fs.existsSync(me)) { files['data.js'] += '\n' + fs.readFileSync(me, 'utf8'); fs.writeFileSync(path.join(W, 'data.js'), files['data.js']); }
+const js = ['three.min.js', 'body.js', ...src.map(s => s + '.js')];
+fs.writeFileSync(path.join(W, 'index.html'), html.replace('<!--CSS-->', () => '<link rel="stylesheet" href="style.css">').replace('<!--JS-->', () => js.map(f => `<script src="${f}"></script>`).join('\n')));
+fs.writeFileSync(path.join(R, 'dist/gym-coach-offline.html'), html.replace('<!--CSS-->', () => `<style>${files['style.css']}</style>`).replace('<!--JS-->', () => js.map(f => `<script>${(f === 'app.js' ? inl(files[f]) : files[f]).replace(/<\/script/g, '<\\/script')}</script>`).join('\n')));
+console.log('built', fs.readdirSync(W).length, 'files; offline', Math.round(fs.statSync(path.join(R, 'dist/gym-coach-offline.html')).size / 1024), 'KB');
+
+// ---------- hosted copy
+const P = path.join(R, 'docs'), crypto = require('crypto'); fs.rmSync(P, { recursive: true, force: true }); fs.mkdirSync(P, { recursive: true });
+for (const f in pub) fs.writeFileSync(path.join(P, f), f === 'style.css' ? `@font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}\n${pub[f]}` : pub[f]);
+for (const f of pics) fs.copyFileSync(path.join(R, 'assets', f), path.join(P, f)); for (const f of fs.readdirSync(path.join(R, 'assets/site'))) fs.copyFileSync(path.join(R, 'assets/site', f), path.join(P, f));
+for (const f of ['site.js', 'manifest.webmanifest']) fs.copyFileSync(path.join(R, 'src/site', f), path.join(P, f)); fs.writeFileSync(path.join(P, '.nojekyll'), '');
+const head = '<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' blob: data:; media-src data: blob:; object-src \'none\'; base-uri \'none\'; form-action \'self\'"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Gym Coach"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0e1f18">\n<link rel="stylesheet" href="style.css">';
+fs.writeFileSync(path.join(P, 'index.html'), html.replace(/<meta name="claude:search"[^>]*>\n/, '').replace(/<link rel="stylesheet" href="https:[^>]*>\n/, '').replace('<title>Personal gym coach</title>', '<title>Gym Coach</title>').replace('<!--CSS-->', () => head).replace('<!--JS-->', () => ['site.js', ...js].map(f => `<script src="${f}"></script>`).join('\n')));
+const list = fs.readdirSync(P).filter(f => f !== '.nojekyll').sort(), h = crypto.createHash('sha256'); for (const f of list) h.update(f).update(fs.readFileSync(path.join(P, f)));
+fs.writeFileSync(path.join(P, 'sw.js'), rd('src/site/sw.js').replace('__VERSION__', 'gym-' + h.digest('hex').slice(0, 12)).replace('__FILES__', JSON.stringify(['./', ...list.filter(f => f !== 'index.html')])));
+console.log('hosted copy', fs.readdirSync(P).length, 'files');
